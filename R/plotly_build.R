@@ -556,7 +556,7 @@ registerFrames <- function(p, frameMapping = NULL) {
 
 train_data <- function(data, trace) {
   if (inherits(trace, "plotly_ribbon")) {
-    data <- ribbon_dat(data)
+    data <- ribbon_dat(data, connectgaps = trace[["connectgaps"]])
   }
   if (inherits(trace, "plotly_segment")) {
     # TODO: this could be faster, more efficient

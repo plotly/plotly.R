@@ -48,3 +48,35 @@ test_that("geom_ribbon() with fill aesthetic produces multiple traces", {
   # 10 traces -- one for each decade
   info <- expect_traces(p4, 10, "fill")
 })
+
+test_that("geom_ribbon() starts a new polygon after missing bounds", {
+  df <- data.frame(
+    x = 1:6,
+    ymin = c(1, 2, NA, 4, 5, 6),
+    ymax = c(11, 12, 13, NA, 15, 16)
+  )
+  p <- ggplot(df, aes(x, ymin = ymin, ymax = ymax)) + geom_ribbon()
+  trace <- plotly_build(p)$x$data[[1]]
+
+  expect_equal(as.numeric(trace$x), c(1, 2, 2, 2, 1, 1, NA, 5, 6, 6, 6, 5, 5))
+  expect_equal(as.numeric(trace$y), c(1, 2, 2, 12, 11, 1, NA, 5, 6, 6, 16, 15, 5))
+})
+
+test_that("geom_ribbon() clears the ribbon in a frame with missing bounds", {
+  df <- data.frame(
+    x = rep(1:3, 2),
+    ymin = c(1:3, rep(NA_real_, 3)),
+    ymax = c(4:6, rep(NA_real_, 3)),
+    stage = rep(c("complete", "missing"), each = 3)
+  )
+  p <- ggplot(df, aes(x, ymin = ymin, ymax = ymax, frame = stage)) +
+    geom_ribbon()
+  frames <- as.list(plotly_build(p)$x$frames)
+  names(frames) <- vapply(frames, function(frame) frame$name, character(1))
+
+  expect_identical(names(frames), c("complete", "missing"))
+  expect_true(any(!is.na(frames[["complete"]]$data[[1]][["y"]])))
+  expect_identical(as.integer(frames[["missing"]]$traces), 0L)
+  y <- frames[["missing"]]$data[[1]][["y"]]
+  expect_true(length(y) > 0L && all(is.na(y)))
+})
