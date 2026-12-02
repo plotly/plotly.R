@@ -128,6 +128,11 @@ plotly_build.plotly <- function(p, registerFrames = TRUE) {
     })
   }
 
+  errorPaths <- list(
+    c("error_x", "array"), c("error_x", "arrayminus"),
+    c("error_y", "array"), c("error_y", "arrayminus")
+  )
+
   dats <- Map(function(x, y) {
     
     # grab the data for this trace
@@ -210,7 +215,26 @@ plotly_build.plotly <- function(p, registerFrames = TRUE) {
       if (inherits(tr[[i]], "AsIs")) builtData[[i]] <- I(builtData[[i]])
     }
     
-    if (NROW(builtData) > 0) {
+    inputRows <- nrow(builtData)
+    errorArrays <- list()
+    if (inputRows > 0) {
+      # Histograms index errors by bin.
+      # Segments and ribbons take error arrays in output vertex order.
+      if (trace[["type"]] != "histogram" &&
+          !inherits(trace, c("plotly_segment", "plotly_ribbon")) &&
+          any(c("error_x", "error_y") %in% names(trace))) {
+        errorArrays <- lapply(errorPaths, function(path) {
+          values <- purrr::pluck(trace, path[[1]], path[[2]])
+          if (is.null(dim(values)) && !inherits(values, "JS_EVAL") &&
+              (is.atomic(values) || is.list(values))) {
+            values
+          }
+        })
+        if (any(lengths(errorArrays) > 0)) {
+          builtData[[".plotlyErrorRow"]] <- seq_len(inputRows)
+        }
+      }
+
       # Build the index used to split one "trace" into multiple traces
       isAsIs <- vapply(builtData, function(x) inherits(x, "AsIs"), logical(1))
       isDiscrete <- vapply(builtData, is.discrete, logical(1))
@@ -263,40 +287,69 @@ plotly_build.plotly <- function(p, registerFrames = TRUE) {
     }
     # TODO: provide a better way to clean up "high-level" attrs
     trace[c("ymin", "ymax", "yend", "xend")] <- NULL
-    trace[lengths(trace) > 0]
+    list(
+      trace = trace[lengths(trace) > 0], inputRows = inputRows, errorArrays = errorArrays
+    )
     
   }, attrsToEval, names2(attrsToEval))
   
   p$x$attrs <- lapply(p$x$attrs, function(x) structure(x, class = "plotly_eval"))
   
-  # traceify by the interaction of discrete variables
-  traces <- list()
-  for (i in seq_along(dats)) {
-    d <- dats[[i]]
-    scaleAttrs <- names(d) %in% paste0(npscales(), "s")
-    traces <- c(traces, traceify(d[!scaleAttrs], d$.plotlyTraceIndex))
-    if (i == 1) traces[[1]] <- c(traces[[1]], d[scaleAttrs])
-  }
-  
   # insert NAs to differentiate groups
-  traces <- lapply(traces, function(x) {
-    d <- tibble::as_tibble(x[names(x) %in% x$.plotlyVariableMapping])
+  groupTrace <- function(x, source) {
+    mapping <- x$.plotlyVariableMapping
+    if (length(x$.plotlyErrorRow)) {
+      # The column names describe the whole trace and must survive the split.
+      mapping <- source$trace$.plotlyVariableMapping
+    }
+    d <- tibble::as_tibble(x[names(x) %in% mapping])
     d <- group2NA(
       d, if (has_group(x)) ".plotlyGroupIndex",
       ordered = if (inherits(x, "plotly_line")) "x",
       retrace.first = inherits(x, "plotly_polygon")
     )
-    for (i in x$.plotlyVariableMapping) {
+    for (i in mapping) {
       # try to reduce the amount of data we have to send for non-positional scales
       entry <- if (i %in% npscales()) uniq(d[[i]]) else d[[i]]
       if (is.null(entry)) {
-        x[[i]] <- NULL  
+        x[[i]] <- NULL
       } else {
-        x[[i]] <- structure(entry, class = oldClass(x[[i]]))  
+        x[[i]] <- structure(entry, class = oldClass(x[[i]]))
       }
     }
+
+    rows <- d[[".plotlyErrorRow"]]
+    if (length(rows)) {
+      # Keep the full arrays when the trace keeps its original rows.
+      sameRows <- identical(rows, seq_len(source$inputRows))
+      for (i in which(lengths(source$errorArrays) > 0)) {
+        values <- source$errorArrays[[i]]
+        if (!sameRows) {
+          missing <- which(rows > length(values))
+          values <- values[rows]
+          if (length(missing)) {
+            # Plotly.js treats null as zero and "NaN" as a missing error.
+            values <- unname(as.list(values))
+            values[missing] <- list("NaN")
+          }
+        }
+        x[[errorPaths[[i]]]] <- values
+      }
+    }
+    x[[".plotlyErrorRow"]] <- NULL
     x
-  })
+  }
+
+  # traceify by the interaction of discrete variables
+  traces <- list()
+  for (i in seq_along(dats)) {
+    source <- dats[[i]]
+    d <- source$trace
+    scaleAttrs <- names(d) %in% paste0(npscales(), "s")
+    splitTraces <- traceify(d[!scaleAttrs], d$.plotlyTraceIndex)
+    if (i == 1) splitTraces[[1]] <- c(splitTraces[[1]], d[scaleAttrs])
+    traces <- c(traces, lapply(splitTraces, groupTrace, source = source))
+  }
   
   # Map special plot_ly() arguments to plotly.js trace attributes.
   # Note that symbol/linetype can modify the mode, so those are applied first
