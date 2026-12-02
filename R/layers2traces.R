@@ -1081,7 +1081,46 @@ make_error <- function(data, params, xy = "x") {
 
 # function to transform geom_ribbon data into format plotly likes
 # (note this function is also used for geom_smooth)
-ribbon_dat <- function(dat) {
+ribbon_dat <- function(dat, connectgaps = FALSE) {
+  # Let Plotly.js bridge gaps along each edge of a single polygon.
+  if (isTRUE(connectgaps)) return(ribbon_polygon(dat))
+
+  missing <- is.na(dat[["ymin"]]) | is.na(dat[["ymax"]])
+  if (!any(missing)) return(ribbon_polygon(dat))
+
+  if (".plotlyGroupIndex" %in% names(dat)) {
+    group <- ".plotlyGroupIndex"
+    series <- c(".plotlyTraceIndex", group)
+  } else {
+    group <- "group"
+    series <- c("PANEL", "frame", group)
+  }
+  series <- intersect(series, names(dat))
+  order_by <- dat[c(series, "x")]
+  if (".plotlyTraceIndex" %in% series) {
+    # traceify() draws character traces in their first appearance in x order.
+    trace <- dat[[".plotlyTraceIndex"]]
+    order_by[[".plotlyTraceIndex"]] <- match(trace, trace[order(dat[["x"]])])
+  }
+  rows <- do.call(order, order_by)
+  dat <- dat[rows, , drop = FALSE]
+  missing <- missing[rows]
+
+  # Give each complete run its own group so group2NA() closes it at the gap.
+  series_id <- vctrs::vec_group_id(dat[series])
+  first <- !duplicated(series_id)
+  dat[[group]] <- cumsum(missing | first)
+
+  # Keep a blank row for an empty series so an animation can clear its trace.
+  empty <- first & !series_id %in% series_id[!missing]
+  dat[["ymin"]][empty] <- NA
+  dat[["ymax"]][empty] <- NA
+  dat <- dat[!missing | empty, , drop = FALSE]
+  polygons <- lapply(split(dat, dat[[group]]), ribbon_polygon)
+  structure(do.call(rbind, polygons), class = oldClass(dat))
+}
+
+ribbon_polygon <- function(dat) {
   n <- nrow(dat)
   if (n == 0) return(dat)
   o <- order(dat[["x"]])
