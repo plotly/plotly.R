@@ -28,3 +28,25 @@ test_that("can access ggplot data in layout()", {
   l <- ggplotly(p) %>% layout(title = ~range(date))
   expect_equivalent(plotly_build(l)$x$layout$title, range(txhousing$date))
 })
+
+test_that("ggplotly uses the discrete colour palette from the theme", {
+  skip_if_not_installed("ggplot2", "4.0.0")
+
+  colours <- c("#147D86", "#7A1125")
+  manual <- c("#2155A3", "#E48023")
+  points <- data.frame(x = 1:2, y = 1:2, group = c("a", "b"))
+  plot <- ggplot(points, aes(x, y, colour = group)) +
+    geom_point() +
+    theme(palette.colour.discrete = grDevices::colorRampPalette(colours))
+
+  trace_colours <- function(plot) {
+    traces <- plotly_build(ggplotly(plot))$x$data
+    vapply(traces, function(trace) trace$marker$color, character(1))
+  }
+
+  expect_identical(trace_colours(plot), toRGB(colours))
+  expect_identical(
+    trace_colours(plot + scale_colour_manual(values = manual)),
+    toRGB(manual)
+  )
+})

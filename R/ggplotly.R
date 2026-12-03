@@ -406,6 +406,9 @@ gg2list <- function(p, width = NULL, height = NULL,
     # Train and map non-position scales
     npscales <- scales$non_position_scales()
     if (npscales$n() > 0) {
+      if (is.function(npscales$set_palettes)) {
+        npscales$set_palettes(ggfun("plot_theme")(plot))
+      }
       lapply(data, scales_train_df, scales = npscales)
       # this for loop is unique to plotly -- it saves the "domain"
       # of each non-positional scale for display in tooltips
