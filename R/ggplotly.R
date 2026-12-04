@@ -276,7 +276,25 @@ gg2list <- function(p, width = NULL, height = NULL,
     }, layers, layer_data)
     
     # Compute aesthetics to produce data with generalised variable names
-    data <- by_layer(function(l, d) l$compute_aesthetics(d, plot))
+    data <- by_layer(function(l, d) {
+      computed <- l$compute_aesthetics(d, plot)
+      if (!inherits(l$geom, "GeomPath") || !is.discrete(computed[["text"]])) {
+        return(computed)
+      }
+
+      mapping_names <- names(l$computed_mapping) %||% c(
+        names(l$mapping),
+        if (isTRUE(l$inherit.aes)) names(plot$mapping)
+      )
+      if ("group" %in% c(mapping_names, names(l$aes_params))) {
+        return(computed)
+      }
+
+      # Keep text for hover without letting it split a path into groups.
+      grouping_data <- computed[setdiff(names(computed), c("text", "group"))]
+      computed$group <- ggfun("add_group")(grouping_data)$group
+      computed
+    })
     if (exists("setup_plot_labels", envir = asNamespace("ggplot2"))) {
       # Mirror ggplot2/#5879
       plot$labels <- ggfun("setup_plot_labels")(plot, layers, data)
