@@ -11,6 +11,9 @@
 
 * #2495: `ggplotly()` now keeps merged legend titles in sync with their legend entries, fixing a case where an upstream change in `{rlang}`'s hashing could silently reorder combined legend titles (e.g. `factor(vs)<br />factor(cyl)`) out of step with the entries they label.
 
+* `ggplotly()` keeps lines and paths connected when their tooltip text varies
+  by point (#2502).
+
 
 # plotly 4.12.0
 
