@@ -225,6 +225,10 @@ plotly_build.plotly <- function(p, registerFrames = TRUE) {
         # so keep track of which variable it is...
         trace$frameOrder <- which(names(splitVars) %in% "frame")
       }
+      splom_split <- identical(trace[["type"]], "splom") && any(isSplit)
+      if (splom_split) {
+        builtData[[".splomRowIndex"]] <- seq_len(nrow(builtData))
+      }
       # Build the index used to determine grouping (later on, NAs are inserted
       # via group2NA() to create the groups). This is done in 3 parts:
       # 1. Sort data by the trace index since groups are nested within traces.
@@ -254,6 +258,13 @@ plotly_build.plotly <- function(p, registerFrames = TRUE) {
                                 c(".plotlyTraceIndex", ".plotlyGroupIndex",
                                   if (inherits(trace, "plotly_line")) "x")
       )
+      if (splom_split) {
+        # Nested point attributes still follow the input row order.
+        trace[[".splomRows"]] <- list(
+          index = builtData[[".splomRowIndex"]], n = length(isComplete)
+        )
+        builtData[[".splomRowIndex"]] <- NULL
+      }
       builtData <- train_data(builtData, trace)
       trace[[".plotlyVariableMapping"]] <- names(builtData)
       # copy over to the trace data
@@ -985,9 +996,23 @@ map_linetype <- function(traces) {
 }
 
 
+# Recursively subset attributes that have one value per observation.
+subset_trace_attr <- function(x, n, idx) {
+  if (is.list(x)) {
+    lapply(x, subset_trace_attr, n, idx)
+  } else if (length(x) == n) {
+    x[idx]
+  } else {
+    x
+  }
+}
+
+
 # break up a single trace into multiple traces according to values stored
 # a particular key name
 traceify <- function(dat, x = NULL) {
+  splom_rows <- dat[[".splomRows"]]
+  dat[[".splomRows"]] <- NULL
   if (length(x) == 0) return(list(dat))
   lvls <- if (is.factor(x)) levels(x) else unique(x)
   lvls <- lvls[lvls %in% x]
@@ -996,16 +1021,35 @@ traceify <- function(dat, x = NULL) {
   # since that _should_ be the darkest color in a sequential pallette
   if (is.ordered(x)) lvls <- rev(lvls)
   n <- length(x)
-  # recursively search for a non-list of appropriate length (if it is, subset it)
-  recurse <- function(z, n, idx) {
-    if (is.list(z)) lapply(z, recurse, n, idx) else if (length(z) == n) z[idx] else z
-  }
   new_dat <- list()
   for (j in seq_along(lvls)) {
-    new_dat[[j]] <- lapply(dat, function(y) recurse(y, n, x %in% lvls[j]))
+    idx <- x %in% lvls[j]
+    new_dat[[j]] <- if (is.null(splom_rows)) {
+      lapply(dat, subset_trace_attr, n, idx)
+    } else {
+      subset_splom_trace(dat, idx, splom_rows$index[idx], splom_rows$n)
+    }
     new_dat[[j]]$name <- new_dat[[j]]$name %||% lvls[j]
   }
   return(new_dat)
+}
+
+
+subset_splom_trace <- function(trace, idx, rows, n) {
+  mapped <- intersect(names(trace), trace[[".plotlyVariableMapping"]])
+  trace[mapped] <- lapply(trace[mapped], subset_trace_attr, length(idx), idx)
+  trace$dimensions <- lapply(trace$dimensions, function(dimension) {
+    values <- dimension$values
+    if (is.atomic(values) && is.null(dim(values)) && length(values) == n) {
+      # Keep one-observation groups as arrays in the JSON sent to plotly.js.
+      dimension$values <- I(values[rows])
+    }
+    dimension
+  })
+  trace$marker <- subset_point_attributes(
+    trace$marker, Schema$traces$splom$attributes$marker, rows, n
+  )
+  trace
 }
 
 
@@ -1026,6 +1070,20 @@ supplyUserPalette <- function(default, user) {
 
 # helper functions
 array_ok <- function(attr) isTRUE(tryNULL(attr$arrayOk))
+
+subset_point_attributes <- function(attrs, schema, rows, n) {
+  for (name in intersect(names(attrs), names(schema))) {
+    value <- attrs[[name]]
+    spec <- schema[[name]]
+    if (array_ok(spec) && is.atomic(value) && is.null(dim(value)) &&
+        length(value) == n) {
+      attrs[[name]] <- value[rows]
+    } else if (is.list(value) && is.list(spec)) {
+      attrs[[name]] <- subset_point_attributes(value, spec, rows, n)
+    }
+  }
+  attrs
+}
 has_fill <- function(trace) {
   trace_type <- trace[["type"]] %||% "scatter"
   # if trace type has fillcolor, but no fill attribute, then fill is always relevant
