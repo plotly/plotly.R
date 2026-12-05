@@ -38,3 +38,37 @@ test_that("scale_x_date and irregular time series work", {
   info <- expect_warning(expect_doppelganger_built(dt, "date-irregular-time-series"), 
                          regexp = "Aspect ratios aren't yet implemented")
 })
+
+test_that("smooth tooltips display dates", {
+  dates <- seq(as.Date("1967-07-01"), by = "day", length.out = 10)
+  df <- data.frame(date = dates, value = (1:10)^2)
+  gg <- ggplot(df, aes(date, value)) +
+    geom_point() +
+    geom_smooth(method = "lm", formula = y ~ x, se = FALSE)
+
+  traces <- plotly_build(ggplotly(gg, tooltip = "x"))$x$data
+
+  expect_identical(as.character(traces[[1]]$text), paste0("date: ", dates))
+  expect_identical(
+    as.character(traces[[2]]$text[c(1, length(traces[[2]]$text))]),
+    paste0("date: ", dates[c(1, 10)])
+  )
+  expect_equal(range(traces[[2]]$x), range(as.numeric(dates)))
+})
+
+test_that("smooth tooltips display datetimes in the scale timezone", {
+  times <- as.POSIXct("2024-08-05 13:20:00", tz = "America/New_York") +
+    3600 * (0:9)
+  df <- data.frame(time = times, value = (1:10)^2)
+  gg <- ggplot(df, aes(time, value)) +
+    geom_smooth(method = "lm", formula = y ~ x, se = FALSE) +
+    scale_x_datetime(timezone = "America/New_York")
+
+  traces <- plotly_build(ggplotly(gg, tooltip = "x"))$x$data
+
+  expect_identical(
+    as.character(traces[[1]]$text[c(1, length(traces[[1]]$text))]),
+    paste0("time: ", format(times[c(1, 10)]))
+  )
+  expect_equal(range(traces[[1]]$x), range(as.numeric(times)))
+})

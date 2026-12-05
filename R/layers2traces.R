@@ -62,8 +62,17 @@ layers2traces <- function(data, prestats_data, layout, p) {
       if ("hovertext" %in% names(x)) x$hovertext <- paste0(x$hovertext, br())
       # text aestheic should be taken verbatim (for custom tooltips)
       prefix <- if (identical(aesName, "text")) "" else paste0(varName, ": ")
-      # look for the domain, if that's not found, provide the range (useful for identity scales)
-      txt <- x[[paste0(aesName, "_plotlyDomain")]] %||% x[[aesName]]
+      txt <- x[[paste0(aesName, "_plotlyDomain")]]
+      if (is.null(txt)) {
+        txt <- x[[aesName]]
+        # Statistics can leave only the transformed temporal coordinates.
+        if (aesName %in% c("x", "y") && is.numeric(txt)) {
+          scale <- p$scales$get_scales(aesName)
+          if (inherits(scale, c("ScaleContinuousDate", "ScaleContinuousDatetime"))) {
+            txt <- scale$trans$inverse(txt)
+          }
+        }
+      }
       suffix <- tryNULL(format(txt, justify = "none")) %||% ""
       # put the height of the bar in the tooltip
       if (inherits(x, "GeomBar") && identical(aesName, "y")) {
