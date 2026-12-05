@@ -211,6 +211,8 @@ plotly_build.plotly <- function(p, registerFrames = TRUE) {
     }
     
     if (NROW(builtData) > 0) {
+      alignMarker <- is_tidy(trace) && !has_group(trace) && is.list(trace[["marker"]])
+      if (alignMarker) builtData[[".plotlyRowIndex"]] <- seq_len(NROW(builtData))
       # Build the index used to split one "trace" into multiple traces
       isAsIs <- vapply(builtData, function(x) inherits(x, "AsIs"), logical(1))
       isDiscrete <- vapply(builtData, is.discrete, logical(1))
@@ -254,6 +256,16 @@ plotly_build.plotly <- function(p, registerFrames = TRUE) {
                                 c(".plotlyTraceIndex", ".plotlyGroupIndex",
                                   if (inherits(trace, "plotly_line")) "x")
       )
+      if (alignMarker) {
+        # Explicit marker arrays describe the same observations as x and y.
+        rows <- builtData[[".plotlyRowIndex"]]
+        if (!identical(rows, seq_along(isComplete))) {
+          trace[["marker"]] <- subset_point_attributes(
+            trace[["marker"]], Attrs[["marker"]], rows, length(isComplete)
+          )
+        }
+        builtData[[".plotlyRowIndex"]] <- NULL
+      }
       builtData <- train_data(builtData, trace)
       trace[[".plotlyVariableMapping"]] <- names(builtData)
       # copy over to the trace data
@@ -1026,6 +1038,21 @@ supplyUserPalette <- function(default, user) {
 
 # helper functions
 array_ok <- function(attr) isTRUE(tryNULL(attr$arrayOk))
+
+subset_point_attributes <- function(attrs, schema, rows, n) {
+  for (name in intersect(names(attrs), names(schema))) {
+    value <- attrs[[name]]
+    spec <- schema[[name]]
+    if (array_ok(spec) && is.atomic(value) && is.null(dim(value)) &&
+        length(value) == n) {
+      attrs[[name]] <- value[rows]
+    } else if (is.list(value) && is.list(spec)) {
+      attrs[[name]] <- subset_point_attributes(value, spec, rows, n)
+    }
+  }
+  attrs
+}
+
 has_fill <- function(trace) {
   trace_type <- trace[["type"]] %||% "scatter"
   # if trace type has fillcolor, but no fill attribute, then fill is always relevant
