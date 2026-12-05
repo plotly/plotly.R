@@ -713,6 +713,10 @@ geom2trace.GeomBlank <- function(data, params, p) {
 #' @export
 geom2trace.GeomPath <- function(data, params, p) {
   data <- group2NA(data)
+  direction <- if (inherits(data, "GeomStep")) params$direction %||% "hv"
+  if (!is.null(direction) && direction %in% c("hv", "vh")) {
+    data <- step_gap_corners(data, direction)
+  }
   L <- list(
     x = data[["x"]],
     y = data[["y"]],
@@ -735,8 +739,38 @@ geom2trace.GeomPath <- function(data, params, p) {
     ),
     hoveron = hover_on(data)
   )
-  if (inherits(data, "GeomStep")) L$line$shape <- params$direction %||% "hv"
+  if (!is.null(direction)) L$line$shape <- direction
+  if (!is.null(data$.plotlyStepCorner)) {
+    L$hoverinfo <- ifelse(data$.plotlyStepCorner, "skip", "text")
+  }
   compact(L)
+}
+
+step_gap_corners <- function(data, direction) {
+  missing_y <- !is.na(data$x) & is.na(data$y)
+  if (!any(missing_y)) return(data)
+
+  known <- !is.na(data$x) & !is.na(data$y)
+  # ggplot2 trims missing values at each group's ends before drawing steps.
+  interior <- stats::ave(known, data$group, FUN = function(points) {
+    dplyr::cumany(points) & rev(dplyr::cumany(rev(points)))
+  })
+  offset <- if (identical(direction, "hv")) -1L else 1L
+  gap <- which(missing_y & interior)
+  gap <- gap[known[gap + offset]]
+  if (!length(gap)) return(data)
+
+  # Preserve the horizontal segment at each gap without making a hover point.
+  data$.plotlyStepCorner <- FALSE
+  corners <- data[gap + offset, , drop = FALSE]
+  corners$x <- data$x[gap]
+  corners$.plotlyStepCorner <- TRUE
+  payload <- intersect(c("hovertext", "key", "ids", "customdata"), names(corners))
+  corners[payload] <- data[rep(NA_integer_, length(gap)), payload, drop = FALSE]
+
+  corner_positions <- gap + offset / 2
+  rows <- order(c(seq_len(nrow(data)), corner_positions))
+  rbind(data, corners)[rows, , drop = FALSE]
 }
 
 #' @export
