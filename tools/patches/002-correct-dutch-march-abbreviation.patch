@@ -1,0 +1,9 @@
+--- a/lib/locales/nl.js
++++ b/lib/locales/nl.js
+@@ -50,5 +50,5 @@
+         ],
+         shortMonths: [
+-            'jan', 'feb', 'maa', 'apr', 'mei', 'jun',
++            'jan', 'feb', 'mrt', 'apr', 'mei', 'jun',
+             'jul', 'aug', 'sep', 'okt', 'nov', 'dec'
+         ],
