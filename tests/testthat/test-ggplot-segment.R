@@ -46,3 +46,22 @@ test_that("with non-numeric data, we can have more than one segment", {
   expect_equivalent(fig$data[[3]]$x[1], seg2$x)
   expect_equivalent(fig$data[[3]]$x[2], seg2$xend)
 })
+
+test_that("interactive segments retain their line coordinates", {
+  branches <- data.frame(
+    x = c(0, 0),
+    y = c(0, 2),
+    xend = c(1, 2),
+    yend = c(1, 2)
+  )
+  p <- ggplot(branches, aes(x = x, y = y, xend = xend, yend = yend))
+  layer <- geom_segment()
+  layer$geom <- ggproto("GeomInteractiveSegment", GeomSegment)
+
+  expect_warning(built <- plotly_build(ggplotly(p + layer)), regexp = NA)
+  trace <- built$x$data[[1]]
+  expect_identical(trace$type, "scatter")
+  expect_identical(trace$mode, "lines")
+  expect_equal(as.numeric(trace[["x"]]), c(0, 1, NA, 0, 2))
+  expect_equal(as.numeric(trace[["y"]]), c(0, 1, NA, 2, 2))
+})
