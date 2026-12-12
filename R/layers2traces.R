@@ -281,6 +281,10 @@ to_basic.GeomSegment <- function(data, prestats_data, layout, params, p, ...) {
   prefix_class(data, "GeomPath")
 }
 
+# ggiraph::GeomInteractiveSegment
+#' @export
+to_basic.GeomInteractiveSegment <- to_basic.GeomSegment
+
 #' @export
 to_basic.GeomRect <- function(data, prestats_data, layout, params, p, ...) {
   data$group <- seq_len(nrow(data))
