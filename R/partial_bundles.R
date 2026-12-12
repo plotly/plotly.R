@@ -77,10 +77,11 @@ partial_bundle <- function(p, type = "auto", local = TRUE, minified = TRUE) {
 }
 
 verify_partial_bundle <- function(p) {
-  # return early if we're using the main bundle (the default)
   currentBundle <- plotlyjsBundle(p)
   bundleType <- currentBundle$partial_bundle %||% "main"
-  if (identical(bundleType, "main")) return(p)
+  unminified <- identical(currentBundle$minified, FALSE)
+  # Keep using the bundled script for the default full bundle.
+  if (identical(bundleType, "main") && !unminified) return(p)
   
   # grab all the required trace types
   types <- unique(vapply(p$x$data, function(x) x[["type"]] %||% "scatter", character(1)))
@@ -101,31 +102,35 @@ verify_partial_bundle <- function(p) {
         "Couldn't find a single partial bundle that would support this plotly ",
         "visualization. Using the main (full) bundle instead."
       )
-      p$dependencies[[plotlyjsBundleIDX(p)]] <- plotlyMainBundle()
-      return(p)
+      if (!unminified) {
+        p$dependencies[[plotlyjsBundleIDX(p)]] <- plotlyMainBundle()
+        return(p)
+      }
+      bundleType <- "main"
     }
 
   }
   
-  # verify that this partial bundle actually supports this viz
-  # (at this point, bundleType should never be 'auto' or 'main')
-  missingTypes <- setdiff(types, bundleTraceMap[[bundleType]])
-  
-  if (length(missingTypes)) {
-    msg <- sprintf(
-      "The '%s' bundle supports the following trace types: '%s'.\n\n This plotly visualization contains the following trace types: '%s'",
-      bundleType, paste(bundleTraceMap[[bundleType]], collapse = "', '"), paste(missingTypes, collapse = "', '")
-    )
-    stop(msg, call. = FALSE)
-  }
-  
   idx <- plotlyjsBundleIDX(p)
   bundle_name <- sprintf("plotly-%s", bundleType)
-  bundle_script <- sprintf(
-    "plotly-%s-%s.%sjs", 
-    bundleType, currentBundle$version, 
-    if (isTRUE(currentBundle$minified)) "min." else ""
-  )
+  if (identical(bundleType, "main")) {
+    bundle_script <- sprintf("plotly-%s.js", currentBundle$version)
+    p$dependencies[[idx]]$partial_bundle <- "main"
+  } else {
+    missingTypes <- setdiff(types, bundleTraceMap[[bundleType]])
+    if (length(missingTypes)) {
+      msg <- sprintf(
+        "The '%s' bundle supports the following trace types: '%s'.\n\n This plotly visualization contains the following trace types: '%s'",
+        bundleType, paste(bundleTraceMap[[bundleType]], collapse = "', '"), paste(missingTypes, collapse = "', '")
+      )
+      stop(msg, call. = FALSE)
+    }
+    bundle_script <- sprintf(
+      "%s-%s.%sjs",
+      bundle_name, currentBundle$version,
+      if (isTRUE(currentBundle$minified)) "min." else ""
+    )
+  }
   
   p$dependencies[[idx]]$name <- bundle_name
   p$dependencies[[idx]]$script <- bundle_script

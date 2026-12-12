@@ -46,6 +46,31 @@ test_that("Throws an informative error if wrong bundle is specified", {
   )
 })
 
+test_that("Can select the unminified full bundle", {
+  p <- add_markers(plot_ly(x = 1:2, y = 1:2))
+  default <- plotlyjsBundle(plotly_build(p))
+  expect_identical(default$script, "plotly-latest.min.js")
+
+  full <- partial_bundle(p, type = "main", local = FALSE, minified = FALSE)
+  dep <- plotlyjsBundle(full)
+  expect_identical(dep$name, "plotly-main")
+  expect_identical(dep$script, paste0("plotly-", default$version, ".js"))
+  expect_identical(dep$src, list(href = "https://cdn.plot.ly"))
+})
+
+test_that("An automatic fallback honors the unminified full bundle", {
+  p <- subplot(add_heatmap(plot_ly(z = ~volcano)), add_surface(plot_ly(z = ~volcano)))
+  expect_warning(
+    full <- partial_bundle(p, local = FALSE, minified = FALSE),
+    "Using the main (full) bundle",
+    fixed = TRUE
+  )
+  expect_silent(resolved <- verify_partial_bundle(full))
+  dep <- plotlyjsBundle(resolved)
+  expect_identical(dep$script, paste0("plotly-", dep$version, ".js"))
+  expect_identical(dep$src, list(href = "https://cdn.plot.ly"))
+})
+
 test_that("Can specify the partial bundle", {
   skip_on_cran()
   
