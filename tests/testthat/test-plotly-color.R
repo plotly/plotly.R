@@ -43,6 +43,35 @@ test_that("Custom RColorBrewer pallette works for factor variable", {
   expect_identical(sort(colsToCompare[1:3]), sort(colz))
 })
 
+test_that("the first mapped trace can supply the shared color palette", {
+  marker_colors <- function(p) {
+    traces <- plotly_build(p)$x$data
+    unlist(lapply(traces, function(trace) trace$marker$color))
+  }
+  add_species <- function(p) {
+    add_trace(p, x = ~Sepal.Length, y = ~Sepal.Width,
+              color = ~Species, colors = "Blues", mode = "markers")
+  }
+
+  expected <- marker_colors(add_species(plot_ly(iris)))
+  actual <- marker_colors(add_species(plot_ly(iris, type = "scatter")))
+  expect_equal(actual[-1L], expected)
+
+  first <- plot_ly(iris, x = ~Sepal.Length, y = ~Sepal.Width, type = "scatter",
+                   mode = "markers", color = ~Species, colors = "Dark2")
+  later <- add_markers(first, x = ~I(Sepal.Length + 5), colors = "Blues")
+  expect_equal(marker_colors(later), rep(marker_colors(first), 2))
+
+  default <- plot_ly(iris[1:2, ], x = ~Sepal.Length, y = ~Sepal.Width,
+                     type = "scatter", mode = "markers", color = ~Species)
+  second <- add_markers(default, data = iris[101:102, ], x = ~Sepal.Length,
+                        y = ~Sepal.Width, color = ~Species, inherit = FALSE)
+  named <- add_markers(default, data = iris[101:102, ], x = ~Sepal.Length,
+                       y = ~Sepal.Width, color = ~Species, inherit = FALSE,
+                       colors = c(virginica = "red"))
+  expect_equal(marker_colors(named), marker_colors(second))
+})
+
 test_that("Passing hex codes to colors argument works", {
   colz <- c('#FE8268', '#81E8FE', '#FED681', '#81FED6', '#FE81A9')
   d <- data.frame(Category = LETTERS[1:5], Value = 1:5, stringsAsFactors = FALSE)
