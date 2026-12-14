@@ -274,8 +274,13 @@ plotly_build.plotly <- function(p, registerFrames = TRUE) {
   for (i in seq_along(dats)) {
     d <- dats[[i]]
     scaleAttrs <- names(d) %in% paste0(npscales(), "s")
-    traces <- c(traces, traceify(d[!scaleAttrs], d$.plotlyTraceIndex))
-    if (i == 1) traces[[1]] <- c(traces[[1]], d[scaleAttrs])
+    layer_traces <- traceify(d[!scaleAttrs], d$.plotlyTraceIndex)
+    if (i == 1) {
+      layer_traces[[1]] <- c(layer_traces[[1]], d[scaleAttrs])
+    } else if (length(layer_traces)) {
+      layer_traces[[1]][["colors"]] <- d[["colors"]]
+    }
+    traces <- c(traces, layer_traces)
   }
   
   # insert NAs to differentiate groups
@@ -782,6 +787,11 @@ map_color <- function(traces, stroke = FALSE, title = "", colorway, na.color = "
   
   # since stroke inherits from color, it should inherit the palette too
   palette <- if (stroke) traces[[1]][["strokes"]] %||% traces[[1]][["colors"]] else traces[[1]][["colors"]]
+  # Use the first mapped trace's palette when no plot-wide palette was supplied.
+  first_mapped <- match(FALSE, isConstant, nomatch = 0L)
+  if (is.null(palette) && first_mapped > 0L) {
+    palette <- traces[[first_mapped]][["colors"]]
+  }
   
   if (any(isDiscrete)) {
     # unlist() does _not_ preserve order factors
