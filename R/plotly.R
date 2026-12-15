@@ -72,7 +72,8 @@
 #' @param spans A numeric vector of length 2 used to scale `span` to pixels.
 #' @param split (Discrete) values used to create multiple traces (one trace per value).
 #' @param frame (Discrete) values used to create animation frames.
-#' @param width	Width in pixels (optional, defaults to automatic sizing).
+#' @param width Widget width in pixels (optional, defaults to automatic sizing).
+#' To set bar width in position-axis units, pass `width` to [add_bars()].
 #' @param height Height in pixels (optional, defaults to automatic sizing).
 #' @param source a character string of length 1. Match the value of this string 
 #' with the source argument in [event_data()] to retrieve the 
@@ -125,6 +126,11 @@
 #' add_markers(p, color = ~species, colors = "Set1")
 #' add_markers(p, symbol = ~species)
 #' add_paths(p, linetype = ~species)
+#'
+#' # Set the widget width in pixels and the bar width in x-axis units.
+#' plot_ly(x = c(0.2, 0.5), y = c(10, 8), width = 480) %>%
+#'   add_bars(width = 0.05) %>%
+#'   layout(xaxis = list(range = c(0, 1)))
 #' 
 #' }
 #' 
