@@ -15,6 +15,10 @@
 #' help inform default axis/scale titles
 #' (e.g., `plot_ly(x = mtcars$wt)` vs `plot_ly(x = ~mtcars$wt)`)
 #'
+#' For a Sankey trace, `arrangement = "fixed"` uses the positions in `node$x`
+#' and `node$y`. Supply one normalized x and y coordinate per entry in
+#' `node$label`. In a horizontal Sankey diagram, y increases from top to bottom.
+#'
 #' @param data A data frame (optional) or [crosstalk::SharedData] object.
 #' @param ... Arguments (i.e., attributes) passed along to the trace `type`.
 #' See [schema()] for a list of acceptable attributes for a given trace `type`
@@ -101,6 +105,22 @@
 #' # advantage of trace type(s) designed specifically for numeric matrices
 #' plot_ly(z = ~volcano)
 #' plot_ly(z = ~volcano, type = "surface")
+#'
+#' # Fix the order of nodes within each column of a Sankey diagram.
+#' plot_ly(
+#'   type = "sankey",
+#'   arrangement = "fixed",
+#'   node = list(
+#'     label = c("A", "B", "Young", "Old"),
+#'     x = c(0.08, 0.08, 0.92, 0.92),
+#'     y = c(0.20, 0.69, 0.20, 0.69)
+#'   ),
+#'   link = list(
+#'     source = c(0, 0, 1, 1),
+#'     target = c(2, 3, 2, 3),
+#'     value = c(1, 2, 2, 3)
+#'   )
+#' )
 #' 
 #' # plotly has a functional interface: every plotly function takes a plotly
 #' # object as it's first input argument and returns a modified plotly object
