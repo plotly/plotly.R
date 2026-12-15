@@ -108,7 +108,8 @@ Any \code{lty} (see \link{par}) value or \href{https://plotly.com/r/reference/#s
 
 \item{frame}{(Discrete) values used to create animation frames.}
 
-\item{width}{Width in pixels (optional, defaults to automatic sizing).}
+\item{width}{Widget width in pixels (optional, defaults to automatic sizing).
+To set bar width in position-axis units, pass \code{width} to \code{\link[=add_bars]{add_bars()}}.}
 
 \item{height}{Height in pixels (optional, defaults to automatic sizing).}
 
@@ -169,6 +170,11 @@ add_markers(p, color = ~species)
 add_markers(p, color = ~species, colors = "Set1")
 add_markers(p, symbol = ~species)
 add_paths(p, linetype = ~species)
+
+# Set the widget width in pixels and the bar width in x-axis units.
+plot_ly(x = c(0.2, 0.5), y = c(10, 8), width = 480) \%>\%
+  add_bars(width = 0.05) \%>\%
+  layout(xaxis = list(range = c(0, 1)))
 
 }
 \dontshow{\}) # examplesIf}
