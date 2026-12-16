@@ -53,7 +53,9 @@ creates one trace for every unique value.}
 \href{https://plotly.com/r/reference/#scatter-textfont-color}{textfont.color}, etc.).
 The mapping from data values to color codes may be controlled using
 \code{colors} and \code{alpha}, or avoided altogether via \code{\link[=I]{I()}} (e.g., \code{color = I("red")}).
-Any color understood by \code{\link[grDevices:col2rgb]{grDevices::col2rgb()}} may be used in this way.}
+Any color understood by \code{\link[grDevices:col2rgb]{grDevices::col2rgb()}} may be used in this way.
+A discrete color mapping can create one trace per color. See \code{\link[=style]{style()}} for
+how to select points in an individual trace.}
 
 \item{colors}{Either a colorbrewer2.org palette name (e.g. "YlOrRd" or "Blues"),
 or a vector of colors to interpolate in hexadecimal "#RRGGBB" format,

@@ -18,6 +18,13 @@ attributes place in \code{...} will be applied to every trace.}
 Modify trace(s) of an existing plotly visualization. Useful when used in
 conjunction with \code{\link[=get_figure]{get_figure()}}.
 }
+\details{
+To set \code{selectedpoints} for one trace in a plot with discrete colors, use
+\code{\link[=plotly_build]{plotly_build()}} and inspect \verb{$x$data} to identify the trace. \code{traces} uses
+one-based trace indices, while \code{selectedpoints} uses zero-based point indices
+within that trace. Pass a list such as \code{list(0L)} to keep a single point index
+in an array when the plot is sent to plotly.js.
+}
 \examples{
 \dontshow{if (interactive() || !identical(.Platform$OS.type, "windows")) withAutoprint(\{ # examplesIf}
 
@@ -47,6 +54,15 @@ style(p, marker = list(line = list(color = "blue")))
 style(p, marker.line.color = "blue") 
 # this clobbers the previously supplied marker.line.color
 style(p, marker.line = list(width = 2.5), marker.size = 10)
+
+# Select the point at x = 3 in color group b.
+d <- data.frame(x = 1:4, group = c("a", "a", "b", "b"))
+p <- plot_ly(d, x = ~x, y = ~x, color = ~group, type = "scatter", mode = "markers")
+p <- plotly_build(p)
+trace_names <- vapply(p$x$data, function(trace) trace$name, character(1))
+trace_index <- match("b", trace_names)
+point_index <- match(3, p$x$data[[trace_index]]$x) - 1L
+style(p, selectedpoints = as.list(point_index), traces = trace_index)
 \dontshow{\}) # examplesIf}
 }
 \seealso{
