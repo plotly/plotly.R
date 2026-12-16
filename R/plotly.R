@@ -34,6 +34,8 @@
 #' The mapping from data values to color codes may be controlled using
 #' `colors` and `alpha`, or avoided altogether via [I()] (e.g., `color = I("red")`). 
 #' Any color understood by [grDevices::col2rgb()] may be used in this way. 
+#' A discrete color mapping can create one trace per color. See [style()] for
+#' how to select points in an individual trace.
 #' @param colors Either a colorbrewer2.org palette name (e.g. "YlOrRd" or "Blues"), 
 #' or a vector of colors to interpolate in hexadecimal "#RRGGBB" format, 
 #' or a color interpolation function like `colorRamp()`.
