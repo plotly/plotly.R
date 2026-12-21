@@ -584,6 +584,7 @@ function TraceManager(graphDiv, highlight) {
   // key: group name, value: null or array of keys representing the
   // most recently received selection for that group.
   this.groupSelections = {};
+  this.selectionLegendGroups = [];
   
   // selection parameters (e.g., transient versus persistent selection)
   this.highlight = highlight;
@@ -593,7 +594,19 @@ TraceManager.prototype.close = function() {
   // TODO: Unhook all event handlers
 };
 
+TraceManager.prototype.resetSelectionLegendGroups = function() {
+  this.selectionLegendGroups.forEach(function(entry) {
+    if (entry.original === undefined) {
+      delete entry.trace.legendgroup;
+    } else {
+      entry.trace.legendgroup = entry.original;
+    }
+  });
+  this.selectionLegendGroups = [];
+};
+
 TraceManager.prototype.updateFilter = function(group, keys) {
+  this.resetSelectionLegendGroups();
 
   if (typeof(keys) === "undefined" || keys === null) {
     
@@ -643,6 +656,7 @@ TraceManager.prototype.updateSelection = function(group, keys) {
     for (var i = 0; i < this.gd.data.length; i++) {
       if (this.gd.data[i]._isCrosstalkTrace) tracesToRemove.push(i);
     }
+    this.resetSelectionLegendGroups();
     Plotly.deleteTraces(this.gd, tracesToRemove);
     this.groupSelections[group] = keys;
   } else {
@@ -664,7 +678,11 @@ TraceManager.prototype.updateSelection = function(group, keys) {
   } else if (keys.length >= 1) {
     
     // placeholder for new "selection traces"
-    var traces = [];
+    var traces = [], legendGroups = Object.create(null);
+    var selected = this.highlight.selected || {};
+    this.gd.data.forEach(function(trace) {
+      legendGroups[trace.legendgroup] = true;
+    });
     // this variable is set in R/highlight.R
     var selectionColour = crosstalk.group(group).var("plotlySelectionColour").get() || 
       this.highlight.color[0];
@@ -672,7 +690,12 @@ TraceManager.prototype.updateSelection = function(group, keys) {
     for (var i = 0; i < this.origData.length; i++) {
       // TODO: try using Lib.extendFlat() as done in  
       // https://github.com/plotly/plotly.js/pull/1136 
-      var trace = JSON.parse(JSON.stringify(this.gd.data[i]));
+      var source = this.gd.data[i];
+      var trace = JSON.parse(JSON.stringify(source));
+      var selectionLegendGroup = this.selectionLegendGroups[i];
+      if (selectionLegendGroup) {
+        trace.legendgroup = selectionLegendGroup.original;
+      }
       if (!trace.key || trace.set !== group) {
         continue;
       }
@@ -681,6 +704,7 @@ TraceManager.prototype.updateSelection = function(group, keys) {
       var matches = matchFunc(trace.key, keys);
       
       if (matches.length > 0) {
+        var fullSelection = trace._isSimpleKey || matches.length === trace.key.length;
         // If this is a "simple" key, that means select the entire trace
         if (!trace._isSimpleKey) {
           trace = subsetArrayAttrs(trace, matches);
@@ -696,7 +720,7 @@ TraceManager.prototype.updateSelection = function(group, keys) {
         /  (2) highlight(selected = attrs_selected(...))
         */
         // TODO: it would be neat to have a dropdown to dynamically specify these!
-        $.extend(true, trace, this.highlight.selected);
+        $.extend(true, trace, selected);
         
         // if it is defined, override color with the "dynamic brush color""
         if (d.marker) {
@@ -717,7 +741,28 @@ TraceManager.prototype.updateSelection = function(group, keys) {
         }
         // attach a sensible name/legendgroup
         trace.name = trace.name || keys.join("<br />");
-        trace.legendgroup = trace.legendgroup || keys.join("<br />");
+
+        // A full selection can share its source trace's legend item. Keep
+        // group toggling so hiding that item hides the selection as well.
+        var legendId = d.legend || "legend";
+        var legend = this.gd._fullLayout[legendId] || this.gd.layout[legendId];
+        if (fullSelection && d.showlegend && trace.showlegend !== false &&
+            selected.showlegend === undefined &&
+            selected.legendgroup === undefined &&
+            (trace.legend || d.legend) === d.legend && trace.name === d.name &&
+            (!legend || legend.groupclick !== "toggleitem")) {
+          if (!source.legendgroup) {
+            var legendgroup = "plotly-crosstalk-" + i;
+            while (legendGroups[legendgroup]) legendgroup += "_";
+            legendGroups[legendgroup] = true;
+            this.selectionLegendGroups[i] = {trace: source, original: source.legendgroup};
+            source.legendgroup = legendgroup;
+          }
+          trace.legendgroup = source.legendgroup;
+          trace.showlegend = false;
+        } else {
+          trace.legendgroup = trace.legendgroup || keys.join("<br />");
+        }
         
         // keep track of mapping between this new trace and the trace it targets
         // (necessary for updating frames to reflect the selection traces)
