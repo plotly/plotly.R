@@ -744,9 +744,9 @@ TraceManager.prototype.updateSelection = function(group, keys) {
 
         // A full selection can share its source trace's legend item. Keep
         // group toggling so hiding that item hides the selection as well.
-        var legend = this.gd._fullLayout[d.legend || "legend"];
-        if (fullSelection && d.showlegend && this.gd._fullLayout.showlegend &&
-            trace.showlegend !== false &&
+        var legendId = d.legend || "legend";
+        var legend = this.gd._fullLayout[legendId] || this.gd.layout[legendId];
+        if (fullSelection && d.showlegend && trace.showlegend !== false &&
             selected.showlegend === undefined &&
             selected.legendgroup === undefined &&
             (trace.legend || d.legend) === d.legend && trace.name === d.name &&

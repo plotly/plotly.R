@@ -42,21 +42,25 @@ test_that("whole-trace highlights can share the original legend item", {
         highlight(on = "plotly_click", selected = selected)
     }
     shiny::shinyApp(
-      shiny::fluidPage(plotlyOutput("whole"), plotlyOutput("partial"), plotlyOutput("explicit")),
+      shiny::fluidPage(
+        plotlyOutput("whole"), plotlyOutput("partial"),
+        plotlyOutput("explicit"), plotlyOutput("hidden")
+      ),
       function(input, output) {
         output$whole <- renderPlotly(draw("whole", ~series))
         output$partial <- renderPlotly(draw("partial", ~id))
         output$explicit <- renderPlotly(draw("explicit", ~series, attrs_selected(showlegend = TRUE)))
+        output$hidden <- renderPlotly(layout(draw("hidden", ~series), showlegend = FALSE))
       }
     )
   }
 
   app <- shinytest2::AppDriver$new(test_app)
   on.exit(app$stop(), add = TRUE)
-  app$wait_for_js("['whole', 'partial', 'explicit'].every(id => document.getElementById(id)._fullData?.length === 2)")
-  app$run_js("window.selections = ['whole', 'partial', 'explicit'].map(id => new crosstalk.SelectionHandle(id));
-    selections[0].set(['Alpha']); selections[1].set(['row1']); selections[2].set(['Alpha']);")
-  app$wait_for_js("['whole', 'partial', 'explicit'].every(id => document.getElementById(id)._fullData.length === 3)")
+  app$wait_for_js("['whole', 'partial', 'explicit', 'hidden'].every(id => document.getElementById(id)._fullData?.length === 2)")
+  app$run_js("window.selections = ['whole', 'partial', 'explicit', 'hidden'].map(id => new crosstalk.SelectionHandle(id));
+    selections[0].set(['Alpha']); selections[1].set(['row1']); selections[2].set(['Alpha']); selections[3].set(['Alpha']);")
+  app$wait_for_js("['whole', 'partial', 'explicit', 'hidden'].every(id => document.getElementById(id)._fullData.length === 3)")
 
   legend_count <- function(id) {
     app$get_js(sprintf("document.querySelectorAll('#%s .legendtext').length", id))
@@ -64,6 +68,10 @@ test_that("whole-trace highlights can share the original legend item", {
   expect_equal(legend_count("whole"), 2)
   expect_equal(legend_count("partial"), 3)
   expect_equal(legend_count("explicit"), 3)
+  expect_equal(legend_count("hidden"), 0)
+  app$run_js("Plotly.relayout(document.getElementById('hidden'), {showlegend: true})")
+  app$wait_for_js("document.getElementById('hidden')._fullLayout.showlegend === true")
+  expect_equal(legend_count("hidden"), 2)
   expect_true(app$get_js("(() => {
     const traces = document.getElementById('whole')._fullData;
     return Boolean(traces[0].legendgroup) && traces[0].legendgroup === traces[2].legendgroup;
