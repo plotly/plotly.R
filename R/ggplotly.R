@@ -495,8 +495,8 @@ gg2list <- function(p, width = NULL, height = NULL,
   gglayout$margin$t <- gglayout$margin$t + 16
   
   # important stuff like layout$panel_params is already flipped, but
-  # plot$scales/plot$labels/data aren't. We flip x/y trace data at the very end
-  # and scales in the axis loop below.
+  # plot$scales/plot$labels/data aren't. We flip x/y trace data before the
+  # axis loop below and scales in the axis loop.
   if (inherits(plot$coordinates, "CoordFlip")) {
     plot$labels[c("x", "y")] <- plot$labels[c("y", "x")]
   }
@@ -581,6 +581,22 @@ gg2list <- function(p, width = NULL, height = NULL,
     x$showlegend <- isTRUE(x$showlegend) && y
     x
   }, traces, !duplicated(grps_for_dedup))
+  
+  # flip x/y in traces for flipped coordinates before axis/trace conversions
+  # (we've already done appropriate flipping for axis objects)
+  if (inherits(plot$coordinates, "CoordFlip")) {
+    for (i in seq_along(traces)) {
+      tr <- traces[[i]]
+      # flipping logic for bar positioning is in geom2trace.GeomBar
+      if (!identical(tr$type, "bar")) traces[[i]][c("x", "y")] <- tr[c("y", "x")]
+      if (identical(tr$type, "box")) {
+        traces[[i]]$orientation <- "h"
+        traces[[i]]$hoverinfo <- "x"
+      }
+      names(traces[[i]])[grepl("^error_y$", names(tr))] <- "error_x"
+      names(traces[[i]])[grepl("^error_x$", names(tr))] <- "error_y"
+    }
+  }
   
   # ------------------------------------------------------------------------
   # axis/facet/margin conversion
@@ -833,26 +849,37 @@ gg2list <- function(p, width = NULL, height = NULL,
       
       if (isDateType) {
         axisObj$range <- invert_date(axisObj$range, sc)
-        traces <- lapply(traces, function(tr) {
-          tr[[xy]] <- invert_date(tr[[xy]], sc)
-          # TODO: are there other similar cases we need to handle?
-          if (identical("bar", tr$type)) {
-            tr[["width"]] <- invert_date(tr[["width"]], sc)
-          }
-          tr
-        })
+        if (!axisName %in% names(gglayout)) {
+          axId <- sub("axis", "", axisName)
+          traces <- lapply(traces, function(tr) {
+            if (identical(tr[[paste0(xy, "axis")]], axId)) {
+              if (!is.null(tr[[xy]])) tr[[xy]] <- invert_date(tr[[xy]], sc)
+              # TODO: are there other similar cases we need to handle?
+              if (identical("bar", tr$type)) {
+                tr[["width"]] <- invert_date(tr[["width"]], sc)
+              }
+            }
+            tr
+          })
+        }
       }
       
       # inverse transform categorical data based on tickvals/ticktext
       if (isDiscreteType) {
-        traces <- lapply(traces, function(tr) { 
-          # map x/y trace data back to the 'closest' ticktext label
-          # http://r.789695.n4.nabble.com/check-for-nearest-value-in-a-vector-td4369339.html
-          tr[[xy]]<- vapply(tr[[xy]], function(val) {
-            with(axisObj, ticktext[[which.min(abs(tickvals - val))]])
-          }, character(1))
-          tr
-        })
+        if (!axisName %in% names(gglayout)) {
+          axId <- sub("axis", "", axisName)
+          traces <- lapply(traces, function(tr) {
+            if (identical(tr[[paste0(xy, "axis")]], axId) && !is.null(tr[[xy]])) {
+              # map x/y trace data back to the 'closest' ticktext label
+              # http://r.789695.n4.nabble.com/check-for-nearest-value-in-a-vector-td4369339.html
+              tr[[xy]] <- vapply(tr[[xy]], function(val) {
+                if (is.na(val) || !length(axisObj$tickvals)) return(NA_character_)
+                with(axisObj, ticktext[[which.min(abs(tickvals - val))]])
+              }, character(1))
+            }
+            tr
+          })
+        }
         if ("dodge" %in% sapply(layers, ggtype, "position")) gglayout$barmode <- "dodge"
       }
       
@@ -1074,22 +1101,6 @@ gg2list <- function(p, width = NULL, height = NULL,
       text = legendTitle,
       font = text2font(theme$legend.title)
     )
-  }
-  
-  # flip x/y in traces for flipped coordinates
-  # (we've already done appropriate flipping for axis objects)
-  if (inherits(plot$coordinates, "CoordFlip")) {
-    for (i in seq_along(traces)) {
-      tr <- traces[[i]]
-      # flipping logic for bar positioning is in geom2trace.GeomBar
-      if (!identical(tr$type, "bar")) traces[[i]][c("x", "y")] <- tr[c("y", "x")]
-      if (identical(tr$type, "box")) {
-        traces[[i]]$orientation <- "h"
-        traces[[i]]$hoverinfo <- "x"
-      }
-      names(traces[[i]])[grepl("^error_y$", names(tr))] <- "error_x"
-      names(traces[[i]])[grepl("^error_x$", names(tr))] <- "error_y"
-    }
   }
   
   # Error bar widths in ggplot2 are on the range of the x/y scale,
