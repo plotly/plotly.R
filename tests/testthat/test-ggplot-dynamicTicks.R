@@ -104,3 +104,64 @@ test_that("Inverse maps colorbar data", {
   expect_true(l$data[[2]]$y %in% unique(mpg$manufacturer))
   
 })
+
+test_that("Faceted discrete axes inverse transform per axis with dynamicTicks (#1416)", {
+  db <- data.frame(
+    x = c("a1", "b", "c1", "a2", "b", "c2"),
+    Var = c("a", "a", "a", "b", "b", "b"),
+    n = c(70, 50, 30, 30, 50, 70)
+  )
+
+  p_free <- ggplot(db, aes(x = reorder(x, n), y = n)) +
+    geom_col() +
+    coord_flip() +
+    facet_wrap(~Var, scales = "free")
+
+  l_free <- plotly_build(ggplotly(p_free, dynamicTicks = TRUE))$x
+  expect_length(l_free$data, 2)
+  expect_equivalent(l_free$data[[1]]$x, c(70, 50, 30))
+  expect_equivalent(l_free$data[[1]]$y, c("a1", "b", "c1"))
+  expect_equivalent(l_free$data[[2]]$x, c(30, 50, 70))
+  expect_equivalent(l_free$data[[2]]$y, c("a2", "b", "c2"))
+  expect_equivalent(l_free$layout$yaxis$categoryarray, c("c1", "b", "a1"))
+  expect_equivalent(l_free$layout$yaxis2$categoryarray, c("a2", "b", "c2"))
+
+  p_fixed <- ggplot(db, aes(x = reorder(x, n), y = n)) +
+    geom_col() +
+    coord_flip() +
+    facet_wrap(~Var)
+
+  l_fixed <- plotly_build(ggplotly(p_fixed, dynamicTicks = TRUE))$x
+  expect_length(l_fixed$data, 2)
+  expect_equivalent(l_fixed$data[[1]]$y, c("a1", "b", "c1"))
+  expect_equivalent(l_fixed$data[[2]]$y, c("a2", "b", "c2"))
+
+  p_unflipped <- ggplot(db, aes(x = reorder(x, n), y = n)) +
+    geom_col() +
+    facet_wrap(~Var, scales = "free")
+
+  l_unflipped <- plotly_build(ggplotly(p_unflipped, dynamicTicks = TRUE))$x
+  expect_length(l_unflipped$data, 2)
+  expect_equivalent(l_unflipped$data[[1]]$x, c("a1", "b", "c1"))
+  expect_equivalent(l_unflipped$data[[2]]$x, c("a2", "b", "c2"))
+})
+
+test_that("CoordFlip non-bar traces inverse transform discrete axis with dynamicTicks", {
+  db <- data.frame(
+    x = c("a1", "b", "c1", "a2", "b", "c2"),
+    Var = c("a", "a", "a", "b", "b", "b"),
+    n = c(70, 50, 30, 30, 50, 70)
+  )
+
+  p <- ggplot(db, aes(x = reorder(x, n), y = n)) +
+    geom_point() +
+    coord_flip() +
+    facet_wrap(~Var, scales = "free")
+
+  l <- plotly_build(ggplotly(p, dynamicTicks = TRUE))$x
+  expect_length(l$data, 2)
+  expect_equivalent(l$data[[1]]$x, c(70, 50, 30))
+  expect_equivalent(l$data[[1]]$y, c("a1", "b", "c1"))
+  expect_equivalent(l$data[[2]]$x, c(30, 50, 70))
+  expect_equivalent(l$data[[2]]$y, c("a2", "b", "c2"))
+})
